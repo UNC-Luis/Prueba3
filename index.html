@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portal Académico Estudiantil - UNC</title>
+    <!-- Chosen Palette: Dark Indigo -->
+    <!-- Application Structure Plan: The application uses a responsive two-column layout. The left column serves as a static dashboard, displaying the student's core academic status (name, GPA, credits) and providing the primary interaction points: a form to add new grades and a slider to simulate advancing semesters. This dashboard acts as a simulator control panel. The right column contains the main feature: a complete, dynamic, vertical timeline representing the student's entire 8-semester academic path. This structure was chosen for its clarity and user-friendliness. It allows students to see their current standing at a glance while exploring how their performance and progression affect their future opportunities and risks according to university regulations. -->
+    <!-- Visualization & Content Choices: The core visualization is an interactive timeline built with structured HTML/CSS and made dynamic by Vue.js. This method was chosen over static charts as it's ideal for displaying a sequence of events and conditional information over the student's entire academic career. Each item on the timeline represents a rule or milestone from the source PDF. Goal: To inform the student about their full academic journey and organize complex university regulations chronologically and conditionally. Method: Dynamic HTML timeline. Interaction: Users add grades (updating GPA) and change their current semester. The application then re-evaluates the conditions for every timeline item, dynamically activating or deactivating them (changing their color and status). Justification: This interactive simulation provides immediate feedback, helping students understand the direct impact of their grades and progression on their academic future. Libraries: Vue.js for reactivity, Feather Icons for iconography. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/feather-icons"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #111827;
+            color: #e5e7eb;
+        }
+        .timeline-container::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 3px;
+            height: 100%;
+            background-color: #374151;
+            z-index: 0;
+        }
+        .timeline-dot {
+            position: absolute;
+            top: 1.25rem;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 1.25rem;
+            height: 1.25rem;
+            border-radius: 9999px;
+            border: 3px solid #374151;
+            background-color: #111827;
+            z-index: 1;
+        }
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1f2937;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #4f46e5;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #6366f1;
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 8px;
+            background: #374151;
+            border-radius: 5px;
+            outline: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: #6366f1;
+            border: 2px solid #111827;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: background 0.2s ease-in-out;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:hover {
+            background: #818cf8;
+        }
+
+        input[type="range"]::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            background: #6366f1;
+            border: 2px solid #111827;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: background 0.2s ease-in-out;
+        }
+        input[type="range"]::-moz-range-thumb:hover {
+             background: #818cf8;
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <div id="app" class="min-h-screen w-full flex flex-col lg:flex-row p-4 sm:p-6 lg:p-8 gap-6">
+        
+        <aside class="lg:w-1/3 xl:w-1/4 lg:sticky lg:top-8 lg:self-start flex flex-col gap-6">
+            <div class="bg-gray-800/50 backdrop-blur-sm border border-gray-700 rounded-2xl p-6 flex flex-col items-center text-center">
+                <img src="https://placehold.co/100x100/4f46e5/ffffff?text=A" alt="Avatar del Estudiante" class="w-24 h-24 rounded-full border-4 border-indigo-500 shadow-lg mb-4">
+                <h1 class="text-2xl font-bold text-white">{{ student.name }}</h1>
+                <p class="text-indigo-400 font-medium">Matrícula: {{ student.id }}</p>
+                <div class="w-full mt-4">
+                    <label for="semesterSlider" class="block text-sm font-medium text-gray-300 mb-2">Semestre Actual: <span class="font-bold text-white text-base">{{ student.semester }}</span></label>
+                    <input type="range" min="1" max="8" v-model.number="student.semester" id="semesterSlider" class="w-full">
+                </div>
+            </div>
+
+            <div class="bg-gray-800/50 backdrop-blur-sm border border-gray-700 rounded-2xl p-6">
+                <h2 class="text-xl font-bold text-white mb-4">Estado Académico Actual</h2>
+                <div class="flex justify-between items-center mb-4">
+                    <span class="font-medium text-gray-300">Índice Académico</span>
+                    <span class="text-2xl font-bold" :class="gpaStatus.color">{{ student.gpa.toFixed(2) }} / 20</span>
+                </div>
+                <div class="w-full bg-gray-700 rounded-full h-2.5 mb-4">
+                    <div class="bg-indigo-500 h-2.5 rounded-full" :style="{ width: (student.gpa / 20 * 100) + '%' }"></div>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="font-medium text-gray-300">Rendimiento</span>
+                    <span class="px-3 py-1 text-sm font-semibold rounded-full" :class="gpaStatus.badgeClass">{{ gpaStatus.text }}</span>
+                </div>
+                 <div class="flex justify-between items-center mt-4">
+                    <span class="font-medium text-gray-300">Créditos Aprobados</span>
+                    <span class="text-2xl font-bold text-white">{{ totalCredits }}</span>
+                </div>
+            </div>
+
+            <div class="bg-gray-800/50 backdrop-blur-sm border border-gray-700 rounded-2xl p-6">
+                <h2 class="text-xl font-bold text-white mb-4">Añadir Nueva Calificación</h2>
+                <form @submit.prevent="addGrade">
+                    <div class="mb-4">
+                        <label for="courseName" class="block text-sm font-medium text-gray-300 mb-1">Nombre de la Materia</label>
+                        <input type="text" v-model="newGrade.course" id="courseName" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" placeholder="Ej. Cálculo I" required>
+                    </div>
+                    <div class="mb-4">
+                        <label for="courseScore" class="block text-sm font-medium text-gray-300 mb-1">Calificación (1-20)</label>
+                        <input type="number" step="0.1" min="1" max="20" v-model.number="newGrade.score" id="courseScore" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" placeholder="Ej. 17.5" required>
+                    </div>
+                     <div class="mb-4">
+                        <label for="courseCredits" class="block text-sm font-medium text-gray-300 mb-1">Unidades de Crédito</label>
+                        <input type="number" step="1" min="1" max="10" v-model.number="newGrade.credits" id="courseCredits" class="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" placeholder="Ej. 3" required>
+                    </div>
+                    <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg transition-transform transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-gray-900 focus:ring-indigo-500">
+                        Añadir y Actualizar
+                    </button>
+                </form>
+            </div>
+        </aside>
+
+        <main class="flex-1 bg-gray-800/50 backdrop-blur-sm border border-gray-700 rounded-2xl p-6 sm:p-8">
+            <h2 class="text-3xl font-extrabold text-white mb-8">Tu Trayectoria Académica</h2>
+            <div class="relative timeline-container">
+                
+                <div v-for="(item, index) in timelineItems" :key="item.id" class="flex items-start mb-12 relative">
+                    
+                    <div v-if="index % 2 === 0" class="w-1/2 pr-8 text-right">
+                        <div class="bg-gray-900 border border-gray-700 p-6 rounded-xl shadow-lg transition-all duration-300" :class="{ 'hover:border-indigo-500 hover:shadow-indigo-500/20': item.status === 'unlocked', 'opacity-50': item.status === 'locked' }">
+                            <p class="text-indigo-400 text-sm font-semibold">{{ item.category }}</p>
+                            <h3 class="text-xl font-bold text-white mb-2">{{ item.title }}</h3>
+                            <p class="text-gray-400" v-html="item.description"></p>
+                            <span class="mt-4 inline-block px-3 py-1 text-xs font-semibold rounded-full" :class="getStatusBadge(item.status, item.type)">
+                                {{ translateStatus(item.type) }}
+                            </span>
+                        </div>
+                    </div>
+                    
+                    <div class="w-12 flex-shrink-0 flex flex-col items-center relative">
+                        <div class="timeline-dot" :class="{ 'bg-indigo-500 border-indigo-500': item.status === 'unlocked' }"></div>
+                        <div class="p-2 rounded-full z-10" :class="getIconBg(item.status, item.type)">
+                            <i :data-feather="item.icon" class="w-6 h-6" :class="getIconColor(item.status, item.type)"></i>
+                        </div>
+                    </div>
+
+                    <div v-if="index % 2 !== 0" class="w-1/2 pl-8 text-left">
+                         <div class="bg-gray-900 border border-gray-700 p-6 rounded-xl shadow-lg transition-all duration-300" :class="{ 'hover:border-indigo-500 hover:shadow-indigo-500/20': item.status === 'unlocked', 'opacity-50': item.status === 'locked' }">
+                            <p class="text-indigo-400 text-sm font-semibold">{{ item.category }}</p>
+                            <h3 class="text-xl font-bold text-white mb-2">{{ item.title }}</h3>
+                            <p class="text-gray-400" v-html="item.description"></p>
+                             <span class="mt-4 inline-block px-3 py-1 text-xs font-semibold rounded-full" :class="getStatusBadge(item.status, item.type)">
+                                 {{ translateStatus(item.type) }}
+                             </span>
+                        </div>
+                    </div>
+
+                    <div v-if="index % 2 === 0" class="w-1/2 pl-8"></div>
+                     <div v-if="index % 2 !== 0" class="w-1/2 pr-8"></div>
+
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const { createApp } = Vue;
+
+        createApp({
+            data() {
+                return {
+                    student: {
+                        id: 'V28-123-456',
+                        name: 'Ana Rodríguez',
+                        gpa: 15.5,
+                        semester: 3,
+                        grades: [
+                            { course: 'Fundamentos de la Ciencia', score: 16, credits: 4 },
+                            { course: 'Matemática I', score: 15, credits: 5 },
+                        ],
+                    },
+                    newGrade: {
+                        course: '',
+                        score: null,
+                        credits: null,
+                    },
+                    masterTimeline: [
+                        { id: 1, semesterRange: [1, 8], title: 'Inicio de la Carrera', description: '¡Bienvenido/a a la UNC! Tu viaje para convertirte en un profesional de las ciencias comienza ahora.', category: 'Hito Universitario', type: 'milestone', icon: 'flag', condition: (gpa, sem) => sem >= 1 },
+                        { id: 2, semesterRange: [1, 8], title: 'Reglamento: Carga Mínima de Créditos', description: 'Debes inscribir un mínimo de doce (12) unidades de crédito en cada período académico para mantenerte regular. <strong>(Art. 20)</strong>', category: 'Normativa Académica', type: 'regulation', icon: 'book-open', condition: (gpa, sem) => sem >= 1 },
+                        { id: 3, semesterRange: [1, 8], title: 'Reglamento: Asistencia a Clases', description: 'Para tener derecho a la evaluación final, debes cumplir con un mínimo del 75% de asistencia a las actividades académicas. <strong>(Art. 41)</strong>', category: 'Normativa Académica', type: 'regulation', icon: 'clipboard', condition: (gpa, sem) => sem >= 1 },
+                        { id: 4, semesterRange: [1, 4], title: 'Estudio de Idioma Adicional', description: 'Como requisito, debes seleccionar y cursar un idioma adicional durante tus primeros dos años. <strong>(Art. 65)</strong>', category: 'Requisito Académico', type: 'regulation', icon: 'globe', condition: (gpa, sem) => sem >= 1 && sem <= 4 },
+                        { id: 5, semesterRange: [1, 8], title: 'Oportunidad: Prueba de Suficiencia', description: 'Si posees conocimientos previos en una materia, puedes solicitar una prueba de suficiencia. Requiere un índice ≥ 15. <strong>(Art. 54)</strong>', category: 'Oportunidad Académica', type: 'opportunity', icon: 'check-square', condition: (gpa, sem) => gpa >= 15 },
+                        { id: 6, semesterRange: [1, 8], title: 'Advertencia: Reprobación de Asignatura', description: 'Si repruebas una asignatura, tienes la obligación de inscribirla y cursarla en el período lectivo inmediato siguiente. <strong>(Art. 59)</strong>', category: 'Alerta Académica', type: 'warning', icon: 'repeat', condition: (gpa, sem, grades) => grades.some(g => g.score < 10) },
+                        { id: 7, semesterRange: [3, 8], title: 'Oportunidad: Cambio de Carrera', description: 'Si tienes un índice ≥ 14 y los dos primeros semestres aprobados, puedes solicitar un cambio de carrera. <strong>(Art. 25)</strong>', category: 'Oportunidad Académica', type: 'opportunity', icon: 'git-branch', condition: (gpa, sem) => gpa >= 14 && sem >= 3 },
+                        { id: 8, semesterRange: [2, 6], title: 'Oportunidad: Calificador de Recuperación (CARA)', description: 'Al finalizar dos períodos lectivos, puedes optar por el CARA para mejorar la nota (hasta 16 pts) de hasta dos asignaturas que hayas aprobado con 10-14 puntos. <strong>(Art. 60-62)</strong>', category: 'Mejora Académica', type: 'opportunity', icon: 'trending-up', condition: (gpa, sem) => sem % 2 === 0 && sem >= 2 && sem <= 6 },
+                        { id: 9, semesterRange: [4, 4], title: 'Hito: Culminación del Idioma', description: 'Has completado los dos años de formación en tu idioma adicional. ¡Un logro clave en tu formación integral! <strong>(Art. 66)</strong>', category: 'Hito Académico', type: 'milestone', icon: 'award', condition: (gpa, sem) => sem >= 4 },
+                        { id: 10, semesterRange: [5, 8], title: 'Hito: Solicitud de Servicio Comunitario', description: 'Al haber aprobado el 50% de la carga académica (aprox. 5to semestre), ya puedes inscribir y realizar tu servicio comunitario. <strong>(Art. 28)</strong>', category: 'Requisito de Grado', type: 'milestone', icon: 'users', condition: (gpa, sem) => sem >= 5 },
+                        { id: 11, semesterRange: [5, 8], title: 'Oportunidad: Cursar Carrera Simultánea', description: '¡Excelente rendimiento! Con un índice ≥ 16 y el 4to semestre aprobado, puedes solicitar cursar una segunda carrera. <strong>(Art. 24)</strong>', category: 'Oportunidad Académica', type: 'opportunity', icon: 'copy', condition: (gpa, sem) => gpa >= 16 && sem >= 5 },
+                        { id: 12, semesterRange: [1, 8], title: 'Reconocimiento al Rendimiento Estudiantil', description: '¡Felicidades por tu excelencia! Los estudiantes con un promedio ≥ 18 en dos períodos consecutivos reciben un reconocimiento especial. <strong>(Art. 72)</strong>', category: 'Hito Académico', type: 'milestone', icon: 'award', condition: (gpa, sem) => gpa >= 18 },
+                        { id: 13, semesterRange: [6, 8], title: 'Oportunidad: Inscribir Exceso de Unidades de Crédito', description: 'Para nivelar tu carga, puedes solicitar la inscripción de una (1) asignatura adicional si tu índice es de al menos 14 puntos. <strong>(Art. 19)</strong>', category: 'Flexibilidad Curricular', type: 'opportunity', icon: 'plus-circle', condition: (gpa, sem) => gpa >= 14 && sem >= 6 },
+                        { id: 14, semesterRange: [1, 8], title: 'Advertencia: Rendimiento en Observación', description: 'Tu índice académico se encuentra entre 12 y 13.99. Estás en observación y debes mejorar tu rendimiento. <strong>(Art. 35)</strong>', category: 'Alerta Académica', type: 'warning', icon: 'alert-triangle', condition: (gpa) => gpa >= 12 && gpa < 14 },
+                        { id: 15, semesterRange: [1, 8], title: 'Alerta: Riesgo de Permanencia', description: 'Tu índice académico está por debajo de los 12 puntos. Debes obtener un índice de 12 o más en el próximo período para asegurar tu permanencia. <strong>(Art. 35 & 36)</strong>', category: 'Alerta Académica Grave', type: 'warning', icon: 'alert-octagon', condition: (gpa) => gpa < 12 },
+                        { id: 16, semesterRange: [8, 8], title: '¡Recta Final! Proceso de Grado', description: '¡Felicitaciones! Al culminar tu carga académica y demás requisitos, puedes iniciar los trámites para tu acto de grado. <strong>(Art. 34)</strong>', category: 'Hito Final', type: 'milestone', icon: 'star', condition: (gpa, sem) => sem >= 8 }
+                    ]
+                }
+            },
+            computed: {
+                timelineItems() {
+                    return this.masterTimeline
+                        .map(item => {
+                            const isUnlocked = item.condition(this.student.gpa, this.student.semester, this.student.grades);
+                            return {
+                                ...item,
+                                status: isUnlocked ? 'unlocked' : 'locked'
+                            };
+                        })
+                        .sort((a, b) => {
+                            const semesterA = Array.isArray(a.semesterRange) ? a.semesterRange[0] : a.semesterRange;
+                            const semesterB = Array.isArray(b.semesterRange) ? b.semesterRange[0] : b.semesterRange;
+                            if (semesterA !== semesterB) {
+                                return semesterA - semesterB;
+                            }
+                            return a.id - b.id;
+                        });
+                },
+                gpaStatus() {
+                    if (this.student.gpa >= 14) {
+                        return { text: 'Rendimiento Óptimo', color: 'text-green-400', badgeClass: 'bg-green-500/20 text-green-300' };
+                    } else if (this.student.gpa >= 12) {
+                        return { text: 'En Observación', color: 'text-yellow-400', badgeClass: 'bg-yellow-500/20 text-yellow-300' };
+                    } else {
+                        return { text: 'Riesgo Académico', color: 'text-red-400', badgeClass: 'bg-red-500/20 text-red-300' };
+                    }
+                },
+                totalCredits() {
+                    return this.student.grades.reduce((total, grade) => {
+                        return grade.score >= 10 ? total + grade.credits : total;
+                    }, 0);
+                }
+            },
+            methods: {
+                addGrade() {
+                    if (this.newGrade.course && this.newGrade.score !== null && this.newGrade.credits !== null) {
+                        this.student.grades.push({ ...this.newGrade });
+                        
+                        let totalPoints = 0;
+                        let totalCredits = 0;
+                        this.student.grades.forEach(grade => {
+                            totalPoints += grade.score * grade.credits;
+                            totalCredits += grade.credits;
+                        });
+                        
+                        this.student.gpa = totalCredits > 0 ? totalPoints / totalCredits : 0;
+
+                        this.newGrade.course = '';
+                        this.newGrade.score = null;
+                        this.newGrade.credits = null;
+                    }
+                },
+                translateStatus(type) {
+                    const translations = {
+                        milestone: 'Hito',
+                        opportunity: 'Oportunidad',
+                        warning: 'Advertencia',
+                        regulation: 'Reglamento'
+                    };
+                    return translations[type] || 'Evento';
+                },
+                getStatusBadge(status, type) {
+                    if (status === 'locked') return 'bg-gray-700 text-gray-400';
+                    switch (type) {
+                        case 'milestone': return 'bg-blue-500/20 text-blue-300';
+                        case 'opportunity': return 'bg-green-500/20 text-green-300';
+                        case 'warning': return 'bg-red-500/20 text-red-300';
+                        case 'regulation': return 'bg-indigo-500/20 text-indigo-300';
+                        default: return 'bg-gray-600 text-gray-200';
+                    }
+                },
+                getIconBg(status, type) {
+                    if (status === 'locked') return 'bg-gray-700';
+                     switch (type) {
+                        case 'milestone': return 'bg-blue-500/20';
+                        case 'opportunity': return 'bg-green-500/20';
+                        case 'warning': return 'bg-red-500/20';
+                        case 'regulation': return 'bg-indigo-500/20';
+                        default: return 'bg-gray-600';
+                    }
+                },
+                getIconColor(status, type) {
+                    if (status === 'locked') return 'text-gray-500';
+                     switch (type) {
+                        case 'milestone': return 'text-blue-400';
+                        case 'opportunity': return 'text-green-400';
+                        case 'warning': return 'text-red-400';
+                        case 'regulation': return 'text-indigo-400';
+                        default: return 'text-gray-300';
+                    }
+                }
+            },
+            mounted() {
+                feather.replace();
+                
+                let totalPoints = 0;
+                let totalCredits = 0;
+                this.student.grades.forEach(grade => {
+                    totalPoints += grade.score * grade.credits;
+                    totalCredits += grade.credits;
+                });
+                this.student.gpa = totalCredits > 0 ? totalPoints / totalCredits : 0;
+            },
+            updated() {
+                this.$nextTick(() => {
+                    feather.replace();
+                });
+            }
+        }).mount('#app');
+    </script>
+
+</body>
+</html>
+
